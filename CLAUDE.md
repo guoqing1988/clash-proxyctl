@@ -1,0 +1,37 @@
+# proxyctl 项目规范
+
+命令行管理 mihomo (Clash) 代理的小工具：开关代理、测速选节点、刷新订阅。
+
+## 技术约束
+
+- Python 3.12+，**仅标准库**（不引入第三方依赖）
+- 交互界面用 ANSI 转义序列自实现，不依赖 fzf 等外部工具
+
+## 目录结构
+
+```
+proxyctl/
+├── proxy.py          # 主脚本（可执行入口）
+├── tests/            # 测试用例（pytest，真实 API 测试优先）
+├── CLAUDE.md
+└── docs/
+    └── superpowers/specs/   # 设计文档
+```
+
+## 设计要点
+
+- **API 唯一数据源**：所有操作走 mihomo RESTful API（127.0.0.1:9090，从 config.yaml 读取）
+- **环境变量切换必须用 zsh 函数**：Python 无法修改父 shell 环境变量，`proxy on/off` 由 `.zshrc` 中的函数处理，其余子命令委托给 proxy.py
+- 测速列表按延时升序排列：可用节点在前（低延时优先），超时/失败垫底
+- 过滤 `(勿选)` 开头的信息节点
+- 只做被要求的事：不擅自改 rules、不动其他配置
+
+## 测试规范
+
+- 真实测试优先：连真实 mihomo API 全流程测试（select 链路、refresh 链路）
+- 单元测试覆盖：配置解析、列表排序/渲染逻辑、输出格式化
+
+## Git 规范
+
+- Commit 格式：`<type>: <描述>`（feat / fix / refactor / docs / test / chore）
+- 分支命名：`<type>/<简短描述>`
