@@ -76,8 +76,12 @@ def interactive_select(rows: Sequence[tuple[str, int | None]],
     print("上下键选择节点，回车确认，Ctrl+C 取消：")
     with KeyReader() as reader:
         idx = 0
+        first = True
         while True:
+            if not first:
+                print(f"\x1b[{len(ordered) - 1}A", end="")
             print(format_rows(ordered, idx, current), end="", flush=True)
+            first = False
             action = reader.read()
             if action == "up":
                 idx = (idx - 1) % len(ordered)
