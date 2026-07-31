@@ -65,13 +65,17 @@ def cmd_select(_args: argparse.Namespace) -> int:
     current = str(group_info.get("now", "")) if group_info else ""
     rows: list[tuple[str, int | None]] = []
     print(f"测速中（{len(nodes)} 个节点，延时上限 {TEST_TIMEOUT_MS}ms）...")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=DELAY_WORKERS) as ex:
-        futures = {ex.submit(api.delay, n, TEST_URL, TEST_TIMEOUT_MS): n
-                   for n in nodes}
-        for i, fut in enumerate(concurrent.futures.as_completed(futures), 1):
-            name = futures[fut]
-            rows.append((name, fut.result()))
-            print(f"\r进度 [{i}/{len(nodes)}] {name}", end="", flush=True)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=DELAY_WORKERS) as ex:
+            futures = {ex.submit(api.delay, n, TEST_URL, TEST_TIMEOUT_MS): n
+                       for n in nodes}
+            for i, fut in enumerate(concurrent.futures.as_completed(futures), 1):
+                name = futures[fut]
+                rows.append((name, fut.result()))
+                print(f"\r进度 [{i}/{len(nodes)}] {name}", end="", flush=True)
+    except KeyboardInterrupt:
+        print("\n已取消")
+        return 130
     print("\r" + " " * 60 + "\r", end="")
     rows = sort_by_delay(rows)
     try:
