@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""proxyctl：命令行管理 mihomo 代理（status / select / refresh）。
+
+on/off 由 .zshrc 中的 proxy() 函数处理（Python 无法修改父 shell 环境变量），
+本脚本负责其余子命令。
+"""
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import sys
+from collections.abc import Sequence
+
+from clash_api import (ClashAPI, ClashAPIError, api_base, find_provider,
+                       find_select_group, load_clash_config)
+from display import filter_selectable, interactive_select, sort_by_delay
+
+TEST_URL = os.environ.get("PROXYCTL_TEST_URL",
+                          "https://www.gstatic.com/generate_204")
+TEST_TIMEOUT_MS = 3000
+DELAY_WORKERS = 10
+
+
+def _service_active() -> bool:
+    """检查 clash systemd 服务是否在运行（只读，无需 sudo）。"""
+    try:
+        r = subprocess.run(["systemctl", "is-active", "clash"],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() == "active"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def cmd_status(_args: argparse.Namespace) -> int:
+    """显示服务/模式/当前节点/环境变量代理状态。"""
+    config = load_clash_config()
+    api = ClashAPI(api_base(config))
+    group = find_select_group(config)
+    service = "运行中" if _service_active() else "未运行"
+    mode, now = "-", "-"
+    try:
+        mode = str(api.get_config().get("mode", "-"))
+        group_info = api.get_proxies().get(group, {})
+        now = str(group_info.get("now", "-")) if group_info else "-"
+    except ClashAPIError as e:
+        print(f"（API 不可用：{e}）")
+    env_state = "已开启" if os.environ.get("http_proxy") else "未开启"
+    print(f"clash 服务: {service}")
+    print(f"模式: {mode}")
+    print(f"当前节点（{group}）: {now}")
+    print(f"环境变量代理: {env_state}")
+    return 0
+
+
+def cmd_select(_args: argparse.Namespace) -> int:
+    """并发测速 → 排序 → 上下键选择 → 立即生效。"""
+    config = load_clash_config()
+    api = ClashAPI(api_base(config))
+    group = find_select_group(config)
+    group_info = api.get_proxies().get(group, {})
+    nodes = filter_selectable([str(n) for n in group_info.get("all", [])])
+    if not nodes:
+        print(f"组 {group} 无可用节点")
+        return 1
+    current = str(group_info.get("now", "")) if group_info else ""
+    rows: list[tuple[str, int | None]] = []
+    print(f"测速中（{len(nodes)} 个节点，延时上限 {TEST_TIMEOUT_MS}ms）...")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=DELAY_WORKERS) as ex:
+        futures = {ex.submit(api.delay, n, TEST_URL, TEST_TIMEOUT_MS): n
+                   for n in nodes}
+        for i, fut in enumerate(concurrent.futures.as_completed(futures), 1):
+            name = futures[fut]
+            rows.append((name, fut.result()))
+            print(f"\r进度 [{i}/{len(nodes)}] {name}", end="", flush=True)
+    print("\r" + " " * 60 + "\r", end="")
+    rows = sort_by_delay(rows)
+    try:
+        picked = interactive_select(rows, current)
+    except KeyboardInterrupt:
+        print("已取消")
+        return 130
+    api.select(group, picked)
+    print(f"已切换到 {picked}（立即生效）")
+    return 0
+
+
+def cmd_refresh(_args: argparse.Namespace) -> int:
+    """手动刷新订阅 provider。"""
+    config = load_clash_config()
+    api = ClashAPI(api_base(config))
+    provider = find_provider(config)
+    print(f"正在刷新订阅 {provider} ...")
+    try:
+        api.refresh_provider(provider)
+    except ClashAPIError as e:
+        print(f"刷新失败：{e}")
+        return 1
+    status = api.provider_status(provider)
+    proxies = status.get("proxies", [])
+    count = len(proxies) if isinstance(proxies, list) else 0
+    print(f"刷新完成，当前 {count} 个节点")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="proxyctl：命令行管理 mihomo 代理")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="查看服务/节点/代理状态")
+    sub.add_parser("select", help="测速并选择节点（立即生效）")
+    sub.add_parser("refresh", help="手动刷新订阅")
+    args = parser.parse_args(argv)
+    handlers = {"status": cmd_status, "select": cmd_select,
+                "refresh": cmd_refresh}
+    try:
+        return handlers[args.command](args)
+    except ClashAPIError as e:
+        print(f"错误：{e}")
+        if "无法连接" in str(e):
+            print("提示：请先启动 clash 服务：sudo systemctl start clash")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
