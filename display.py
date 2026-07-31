@@ -78,7 +78,7 @@ def interactive_select(rows: Sequence[tuple[str, int | None]],
         idx = 0
         first = True
         while True:
-            if not first:
+            if not first and len(ordered) > 1:
                 print(f"\x1b[{len(ordered) - 1}A", end="")
             print(format_rows(ordered, idx, current), end="", flush=True)
             first = False
