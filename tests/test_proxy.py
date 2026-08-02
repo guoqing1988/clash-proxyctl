@@ -88,7 +88,9 @@ class TestRefresh(unittest.TestCase):
              patch("proxy.ClashAPI") as mock_api:
             inst = mock_api.return_value
             inst.refresh_provider.side_effect = proxy.ClashAPIError("订阅失败")
-            rc = proxy.cmd_refresh(None)  # type: ignore[arg-type]
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = proxy.cmd_refresh(None)  # type: ignore[arg-type]
         self.assertEqual(rc, 1)
 
 

@@ -76,7 +76,7 @@ def cmd_select(_args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         print("\n已取消")
         return 130
-    print("\r" + " " * 60 + "\r", end="")
+    print("\r\x1b[K", end="")
     rows = sort_by_delay(rows)
     try:
         picked = interactive_select(rows, current)

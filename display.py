@@ -1,4 +1,5 @@
 """列表排序、渲染与终端交互（ANSI 转义，仅标准库）。"""
+import select
 import sys
 import termios
 import tty
@@ -50,10 +51,19 @@ class KeyReader:
         """返回按键动作：up / down / enter / other。"""
         ch = sys.stdin.read(1)
         if ch == "\x1b":
-            seq = sys.stdin.read(2)
-            if seq == "[A":
+            r, _, _ = select.select([sys.stdin], [], [], 0.05)
+            if not r:
+                return "other"
+            ch2 = sys.stdin.read(1)
+            if ch2 != "[":
+                return "other"
+            r, _, _ = select.select([sys.stdin], [], [], 0.05)
+            if not r:
+                return "other"
+            ch3 = sys.stdin.read(1)
+            if ch3 == "A":
                 return "up"
-            if seq == "[B":
+            if ch3 == "B":
                 return "down"
             return "other"
         if ch in ("j", "J"):

@@ -40,12 +40,14 @@ class ClashAPI:
                 return json.loads(raw) if raw else None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise ClashAPIError(f"无法连接 mihomo API（{self.base}）：{e}") from e
-        except (json.JSONDecodeError, KeyError) as e:
+        except json.JSONDecodeError as e:
             raise ClashAPIError(f"API 响应解析失败（{path}）：{e}") from e
 
     def version(self) -> str:
         resp = self._request("GET", "/version")
-        return str(resp["version"])  # type: ignore[index]
+        if not isinstance(resp, dict) or "version" not in resp:
+            raise ClashAPIError("API 响应缺少字段：version")
+        return str(resp["version"])
 
     def get_config(self) -> dict[str, object]:
         """GET /configs：mode、端口等运行时配置。"""
@@ -55,13 +57,15 @@ class ClashAPI:
     def get_proxies(self) -> dict[str, dict[str, object]]:
         """GET /proxies：全部代理（组与节点）。"""
         resp = self._request("GET", "/proxies")
-        proxies = resp["proxies"]  # type: ignore[index]
+        if not isinstance(resp, dict) or "proxies" not in resp:
+            raise ClashAPIError("API 响应缺少字段：proxies")
+        proxies = resp["proxies"]
         return {k: dict(v) for k, v in proxies.items()}  # type: ignore[union-attr]
 
     def delay(self, name: str, url: str, timeout_ms: int = 3000) -> int | None:
         """测速节点，返回毫秒延时；失败/超时返回 None。"""
         query = urllib.parse.urlencode({"url": url, "timeout": str(timeout_ms)})
-        path = f"/proxies/{urllib.parse.quote(name)}/delay?{query}"
+        path = f"/proxies/{urllib.parse.quote(name, safe='')}/delay?{query}"
         try:
             resp = self._request("GET", path, timeout=timeout_ms / 1000 + 2)
         except ClashAPIError:
@@ -72,16 +76,16 @@ class ClashAPI:
 
     def select(self, group: str, name: str) -> None:
         """为 select 组选择节点，运行时直改，立即生效。"""
-        self._request("PUT", f"/proxies/{urllib.parse.quote(group)}", {"name": name})
+        self._request("PUT", f"/proxies/{urllib.parse.quote(group, safe='')}", {"name": name})
 
     def refresh_provider(self, name: str) -> None:
         """手动刷新订阅 provider（拉取最新订阅）。"""
-        self._request("PUT", f"/providers/proxies/{urllib.parse.quote(name)}",
+        self._request("PUT", f"/providers/proxies/{urllib.parse.quote(name, safe='')}",
                       timeout=120)
 
     def provider_status(self, name: str) -> dict[str, object]:
         """GET provider 状态（节点数、更新时间）。"""
-        resp = self._request("GET", f"/providers/proxies/{urllib.parse.quote(name)}")
+        resp = self._request("GET", f"/providers/proxies/{urllib.parse.quote(name, safe='')}")
         return dict(resp)  # type: ignore[arg-type]
 
 
