@@ -11,8 +11,13 @@
 
 ```
 proxyctl/
-├── proxy.py          # 主脚本（可执行入口）
+├── proxy.py          # CLI 主脚本（status/select/refresh）
+├── proxy.zsh         # zsh 函数（on/off 环境变量切换，.zshrc source 一行引入）
+├── clash_api.py      # mihomo RESTful API 客户端 + 配置加载
+├── display.py        # 排序/过滤/渲染/交互选择
+├── scripts/          # 一次性工具（迁移脚本）
 ├── tests/            # 测试用例（unittest，真实 API 测试优先）
+├── README.md         # 使用与部署说明
 ├── CLAUDE.md
 └── docs/
     └── superpowers/specs/   # 设计文档

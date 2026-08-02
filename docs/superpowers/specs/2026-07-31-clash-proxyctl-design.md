@@ -158,3 +158,18 @@ proxy() {
 - 不管理 clash 服务启停（服务常驻，systemd 负责）
 - 不修改 rules / 其他配置段
 - 不设置 GNOME 系统代理
+
+## 实现偏差记录（2026-07-31 实施后同步）
+
+以下为实现过程中与本文档的差异，均已实施验证：
+
+1. **zsh 函数独立成文件**：`proxy()` 函数定义在 `proxy.zsh`（独立文件），`.zshrc` 仅加一行 `source ~/tools/proxyctl/proxy.zsh`（用户要求，便于版本管理与后续修改）。原"组件 2：函数直接写在 .zshrc"以本记录为准。
+2. **provider 引用语法**：代理组引用 provider 使用 `use: [airport]` 而非 `proxies: [airport]`——mihomo 不支持在 `proxies` 列表写 provider 名（启动报 `'airport' not found`，经真实服务验证）。原"组件 1"以本记录为准。
+3. **健壮性修复**（任务审阅发现并修复）：
+   - 交互列表原地重绘（重绘前光标上移 N-1 行；单节点时跳过）
+   - Ctrl+C 覆盖测速阶段（返回 130，不再 traceback）
+   - 单独按 Esc 不再阻塞（select 超时轮询）
+   - API 畸形响应抛 `ClashAPIError` 而非裸 KeyError/TypeError
+   - 节点名 URL 编码 `safe=''`（含 `/` 的节点名不破坏路径段）
+   - 进度行清除改用 `\x1b[K`
+4. **E2E 任务顺序**：`test_refresh_link` 依赖迁移后配置，`find_provider` 移入该测试内部、无 provider 时 skip（原计划将 Task 4 排在 Task 5 前属顺序缺陷）。
