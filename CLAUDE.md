@@ -12,7 +12,7 @@
 ```
 proxyctl/
 ├── proxy.py          # 主脚本（可执行入口）
-├── tests/            # 测试用例（pytest，真实 API 测试优先）
+├── tests/            # 测试用例（unittest，真实 API 测试优先）
 ├── CLAUDE.md
 └── docs/
     └── superpowers/specs/   # 设计文档
