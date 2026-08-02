@@ -1,0 +1,17 @@
+[Unit]
+Description=Clash (Mihomo) Service
+After=network.target
+
+[Service]
+# mihomo 内核路径与配置目录（由 proxyctl 项目统一托管）
+ExecStart=/usr/local/bin/clash -d /home/liu/.config/clash/
+
+# 避免 Clash 因报错退出后不再重启
+Restart=always
+RestartSec=5
+
+# 文件描述符上限（大量节点/规则时需要）
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

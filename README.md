@@ -12,17 +12,76 @@
 | `proxy select` | 并发测速全部节点 → 上下键选择 → 回车立即生效 |
 | `proxy refresh` | 手动刷新订阅（免重启） |
 
-## 部署
+## 安装
 
-前置条件：mihomo (clash) 以 systemd 服务常驻运行，配置已含 `proxy-providers`（迁移方法见下）。
+### 1. 安装 mihomo 内核
 
 ```bash
-# 1. 项目文件位于 ~/tools/proxyctl/（本仓库）
+# 下载 mihomo (Clash.Meta) Linux amd64 版本（GitHub Release 获取最新版）
+# https://github.com/MetaCubeX/mihomo/releases
+curl -L -o /tmp/mihomo.gz https://github.com/MetaCubeX/mihomo/releases/download/v1.19.13/mihomo-linux-amd64-v1.19.13.gz
+gunzip -f /tmp/mihomo.gz
+sudo install -m 755 /tmp/mihomo /usr/local/bin/clash
+clash -v   # 验证：Mihomo Meta v1.19.13 linux amd64
+```
 
-# 2. .zshrc 加一行（提供 proxy on/off 函数）
+> 国内网络下载 GitHub 慢时，可用镜像前缀：`https://mirror.ghproxy.com/https://github.com/...`
+
+### 2. 创建配置目录与配置
+
+```bash
+mkdir -p ~/.config/clash/providers
+```
+
+`~/.config/clash/config.yaml` 最小配置：
+
+```yaml
+mixed-port: 7890            # HTTP/SOCKS 混合端口（proxy on 的环境变量指向这里）
+socks-port: 7891
+allow-lan: false
+mode: Rule
+log-level: info
+external-controller: 127.0.0.1:9090   # RESTful API（proxyctl 依赖，勿删）
+proxy-providers:
+  airport:
+    type: http
+    url: <你的订阅URL>
+    path: ./providers/airport.yaml
+    interval: 0              # 不自动更新，仅手动刷新（proxy refresh）
+    health-check:
+      enable: false
+proxy-groups:
+  - name: CroLAX
+    type: select
+    use: [airport]           # mihomo 用 use 字段引用 provider
+rules:
+  - MATCH,CroLAX
+```
+
+> 若已有静态展开的旧配置（无 `proxy-providers`），用本项目迁移脚本转换（见下）。
+
+### 3. 安装 systemd 服务（项目托管）
+
+本仓库的 `systemd/clash.service` 是唯一维护的服务定义，系统以符号链接引用它：
+
+```bash
+sudo ln -sf ~/tools/proxyctl/systemd/clash.service /etc/systemd/system/clash.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now clash
+systemctl is-active clash   # 应为 active
+```
+
+以后修改项目内 `systemd/clash.service` 后执行 `sudo systemctl daemon-reload` 即生效。
+
+### 4. 部署 proxyctl
+
+```bash
+# 项目文件位于 ~/tools/proxyctl/（本仓库）
+
+# .zshrc 加一行（提供 proxy on/off 函数）
 echo 'source ~/tools/proxyctl/proxy.zsh' >> ~/.zshrc
 
-# 3. 建符号链接（提供 proxy status/select/refresh）
+# 建符号链接（提供 proxy status/select/refresh）
 ln -sf ~/tools/proxyctl/proxy.py ~/.local/bin/proxy
 ```
 
@@ -92,6 +151,8 @@ proxyctl/
 ├── display.py               # 排序/过滤/渲染/交互选择
 ├── scripts/
 │   └── migrate_config.py    # 一次性迁移：静态节点 → proxy-providers
+├── systemd/
+│   └── clash.service        # clash systemd 服务（系统以 symlink 引用）
 ├── tests/                   # unittest 测试（含真实 API E2E）
 ├── docs/superpowers/        # 设计文档与实施计划
 └── CLAUDE.md                # 项目规范
