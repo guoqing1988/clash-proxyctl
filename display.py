@@ -1,4 +1,5 @@
 """列表排序、渲染与终端交互（ANSI 转义，仅标准库）。"""
+import os
 import select
 import sys
 import termios
@@ -48,19 +49,23 @@ class KeyReader:
         print()
 
     def read(self) -> str:
-        """返回按键动作：up / down / enter / other。"""
-        ch = sys.stdin.read(1)
+        """返回按键动作：up / down / enter / other。
+
+        用 os.read 直读底层 fd：sys.stdin 的预读缓冲会吞掉方向键
+        剩余字节，使 select 误判超时（方向键识别为 other）。
+        """
+        ch = os.read(self.fd, 1).decode()
         if ch == "\x1b":
-            r, _, _ = select.select([sys.stdin], [], [], 0.05)
+            r, _, _ = select.select([self.fd], [], [], 0.05)
             if not r:
                 return "other"
-            ch2 = sys.stdin.read(1)
+            ch2 = os.read(self.fd, 1).decode()
             if ch2 != "[":
                 return "other"
-            r, _, _ = select.select([sys.stdin], [], [], 0.05)
+            r, _, _ = select.select([self.fd], [], [], 0.05)
             if not r:
                 return "other"
-            ch3 = sys.stdin.read(1)
+            ch3 = os.read(self.fd, 1).decode()
             if ch3 == "A":
                 return "up"
             if ch3 == "B":
