@@ -16,7 +16,8 @@ proxyctl/
 ├── clash_api.py      # mihomo RESTful API 客户端 + 配置加载
 ├── display.py        # 排序/过滤/渲染/交互选择（KeyReader 按键读取）
 ├── scripts/
-│   └── migrate_config.py   # 一次性迁移：静态节点 → proxy-providers
+│   ├── migrate_config.py   # 一次性迁移：静态节点 → proxy-providers
+│   └── install.sh          # 一键安装（mihomo + systemd + proxyctl，幂等）
 ├── systemd/
 │   └── clash.service # clash systemd 服务（系统以 symlink 引用本项目文件）
 ├── tests/            # unittest 测试（真实 API 测试优先 + pty 按键回归）

@@ -15,7 +15,24 @@
 
 ## 安装
 
-### 1. 安装 mihomo 内核
+### 一键安装（推荐）
+
+```bash
+git clone <本项目仓库> ~/tools/proxyctl   # 或复制项目到 ~/tools/proxyctl
+bash ~/tools/proxyctl/scripts/install.sh --url <你的订阅URL>
+```
+
+脚本完成：安装 mihomo 内核（缺失时自动下载）→ 部署 proxyctl（symlink + .zshrc 一行）→ 安装 systemd 服务（symlink 项目托管）→ 生成最小配置 → 启动并验证。**幂等**：重复执行安全，不覆盖已有配置，.zshrc 不重复追加。
+
+只部署环境、稍后再配订阅：
+
+```bash
+bash ~/tools/proxyctl/scripts/install.sh          # 之后执行 proxy init <订阅URL>
+```
+
+### 手动安装（分步）
+
+**1. 安装 mihomo 内核**
 
 ```bash
 # 下载 mihomo (Clash.Meta) Linux amd64 版本（GitHub Release 获取最新版）
@@ -28,7 +45,7 @@ clash -v   # 验证：Mihomo Meta v1.19.13 linux amd64
 
 > 国内网络下载 GitHub 慢时，可用镜像前缀：`https://mirror.ghproxy.com/https://github.com/...`
 
-### 2. 创建配置
+**2. 创建配置**
 
 用 `proxy init` 自动生成最小配置（推荐，需先完成第 4 步部署 proxyctl；也可先手动创建下方模板，稍后再补）：
 
@@ -63,7 +80,7 @@ rules:
 
 > 若已有静态展开的旧配置（无 `proxy-providers`），用本项目迁移脚本转换（见下）。
 
-### 3. 安装 systemd 服务（项目托管）
+**3. 安装 systemd 服务（项目托管）**
 
 本仓库的 `systemd/clash.service` 是唯一维护的服务定义，系统以符号链接引用它：
 
@@ -76,7 +93,7 @@ systemctl is-active clash   # 应为 active
 
 以后修改项目内 `systemd/clash.service` 后执行 `sudo systemctl daemon-reload` 即生效。
 
-### 4. 部署 proxyctl
+**4. 部署 proxyctl**
 
 ```bash
 # 项目文件位于 ~/tools/proxyctl/（本仓库）
