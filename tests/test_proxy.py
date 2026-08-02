@@ -1,11 +1,57 @@
 """proxy.py CLI 单元测试（mock API，不连真实服务）。"""
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timedelta
+from pathlib import Path
 from unittest.mock import patch
 
+import yaml
+
 import proxy
+
+
+class TestInit(unittest.TestCase):
+    def _tmp(self) -> Path:
+        return Path(tempfile.mkdtemp()) / "config.yaml"
+
+    def test_gen_config_creates_minimal(self) -> None:
+        path = self._tmp()
+        proxy._gen_config("https://sub.example.com/clash", path)
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["external-controller"], "127.0.0.1:9090")
+        self.assertEqual(data["proxy-providers"]["airport"]["url"],
+                         "https://sub.example.com/clash")
+        self.assertEqual(data["proxy-groups"][0]["use"], ["airport"])
+        self.assertEqual(data["rules"], ["MATCH,CroLAX"])
+        self.assertTrue((path.parent / "providers").is_dir())
+
+    def test_gen_config_refuses_existing(self) -> None:
+        path = self._tmp()
+        path.write_text("已有配置", encoding="utf-8")
+        with self.assertRaises(FileExistsError):
+            proxy._gen_config("https://sub.example.com/clash", path)
+        self.assertEqual(path.read_text(encoding="utf-8"), "已有配置")  # 未覆盖
+
+    def test_cmd_init_ok(self) -> None:
+        path = self._tmp()
+        with patch("proxy._gen_config", return_value=path) as gen:
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = proxy.cmd_init(type("A", (), {"url": "https://x"})())
+        self.assertEqual(rc, 0)
+        gen.assert_called_once_with("https://x")
+        self.assertIn("已生成", buf.getvalue())
+
+    def test_cmd_init_existing_config(self) -> None:
+        with patch("proxy._gen_config",
+                   side_effect=FileExistsError("配置已存在")):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = proxy.cmd_init(type("A", (), {"url": "https://x"})())
+        self.assertEqual(rc, 1)
+        self.assertIn("配置已存在", buf.getvalue())
 
 
 class TestRelativeTime(unittest.TestCase):

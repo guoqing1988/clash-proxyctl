@@ -8,9 +8,10 @@
 |---|---|
 | `proxy on` | 开启当前终端代理（http_proxy / https_proxy / all_proxy / no_proxy） |
 | `proxy off` | 关闭当前终端代理 |
-| `proxy status` | 查看 clash 服务、模式、当前节点、代理环境变量状态 |
+| `proxy status` | 查看 clash 服务、模式、当前节点、订阅刷新时间、代理状态 |
 | `proxy select` | 并发测速全部节点 → 上下键选择 → 回车立即生效 |
 | `proxy refresh` | 手动刷新订阅（免重启） |
+| `proxy init <订阅URL>` | 生成最小 config.yaml（已存在则拒绝，不覆盖） |
 
 ## 安装
 
@@ -27,13 +28,15 @@ clash -v   # 验证：Mihomo Meta v1.19.13 linux amd64
 
 > 国内网络下载 GitHub 慢时，可用镜像前缀：`https://mirror.ghproxy.com/https://github.com/...`
 
-### 2. 创建配置目录与配置
+### 2. 创建配置
+
+用 `proxy init` 自动生成最小配置（推荐，需先完成第 4 步部署 proxyctl；也可先手动创建下方模板，稍后再补）：
 
 ```bash
-mkdir -p ~/.config/clash/providers
+proxy init <你的订阅URL>
 ```
 
-`~/.config/clash/config.yaml` 最小配置：
+生成 `~/.config/clash/config.yaml` + `providers/` 目录（已存在时拒绝覆盖）。生成的内容等价于：
 
 ```yaml
 mixed-port: 7890            # HTTP/SOCKS 混合端口（proxy on 的环境变量指向这里）

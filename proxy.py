@@ -11,15 +11,63 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import datetime
+from pathlib import Path
 
-from clash_api import (ClashAPI, ClashAPIError, api_base, find_provider,
-                       find_select_group, load_clash_config)
+from clash_api import (ClashAPI, ClashAPIError, DEFAULT_CONFIG, api_base,
+                       find_provider, find_select_group, load_clash_config)
 from display import filter_selectable, interactive_select, sort_by_delay
+
+CONFIG_PATH = Path(os.environ.get("PROXYCTL_CONFIG",
+                                  str(DEFAULT_CONFIG)))
 
 TEST_URL = os.environ.get("PROXYCTL_TEST_URL",
                           "https://www.gstatic.com/generate_204")
 TEST_TIMEOUT_MS = 3000
 DELAY_WORKERS = 10
+
+
+def _gen_config(sub_url: str, config_path: Path = CONFIG_PATH) -> Path:
+    """生成最小 config.yaml（已存在则抛 FileExistsError；不覆盖）。"""
+    if config_path.exists():
+        raise FileExistsError(f"配置已存在：{config_path}（如需迁移旧配置请用 scripts/migrate_config.py）")
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    (config_path.parent / "providers").mkdir(exist_ok=True)
+    template = f"""mixed-port: 7890
+socks-port: 7891
+allow-lan: false
+mode: Rule
+log-level: info
+external-controller: 127.0.0.1:9090
+proxy-providers:
+  airport:
+    type: http
+    url: {sub_url}
+    path: ./providers/airport.yaml
+    interval: 0
+    health-check:
+      enable: false
+proxy-groups:
+  - name: CroLAX
+    type: select
+    use:
+      - airport
+rules:
+  - MATCH,CroLAX
+"""
+    config_path.write_text(template, encoding="utf-8")
+    return config_path
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """生成最小 config.yaml（需提供订阅 URL）。"""
+    try:
+        path = _gen_config(args.url)
+    except FileExistsError as e:
+        print(f"错误：{e}")
+        return 1
+    print(f"已生成 {path}")
+    print("下一步：安装 systemd 服务并启动，然后 proxy refresh 拉取订阅")
+    return 0
 
 
 def _relative_time(iso_str: str | None) -> str:
@@ -145,9 +193,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub.add_parser("status", help="查看服务/节点/代理状态")
     sub.add_parser("select", help="测速并选择节点（立即生效）")
     sub.add_parser("refresh", help="手动刷新订阅")
+    p_init = sub.add_parser("init", help="生成最小 config.yaml")
+    p_init.add_argument("url", help="Clash 格式订阅 URL")
     args = parser.parse_args(argv)
     handlers = {"status": cmd_status, "select": cmd_select,
-                "refresh": cmd_refresh}
+                "refresh": cmd_refresh, "init": cmd_init}
     try:
         return handlers[args.command](args)
     except ClashAPIError as e:
