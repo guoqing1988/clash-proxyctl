@@ -2,19 +2,66 @@
 import io
 import unittest
 from contextlib import redirect_stdout
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import proxy
 
 
+class TestRelativeTime(unittest.TestCase):
+    def _iso(self, delta: timedelta) -> str:
+        return (datetime.now() - delta).isoformat()
+
+    def test_just_now(self) -> None:
+        self.assertEqual(proxy._relative_time(self._iso(timedelta(seconds=30))), "刚刚")
+
+    def test_minutes(self) -> None:
+        self.assertEqual(proxy._relative_time(self._iso(timedelta(minutes=5))), "5 分钟前")
+
+    def test_hours(self) -> None:
+        self.assertEqual(proxy._relative_time(self._iso(timedelta(hours=3))), "3 小时前")
+
+    def test_days(self) -> None:
+        self.assertEqual(proxy._relative_time(self._iso(timedelta(days=2))), "2 天前")
+
+    def test_empty(self) -> None:
+        self.assertEqual(proxy._relative_time(""), "-")
+        self.assertEqual(proxy._relative_time(None), "-")
+
+    def test_invalid(self) -> None:
+        self.assertEqual(proxy._relative_time("not-a-date"), "-")
+
+
 class TestStatus(unittest.TestCase):
     def test_status_output(self) -> None:
         fake_cfg = {"external-controller": "127.0.0.1:9090",
-                    "proxy-groups": [{"name": "CroLAX", "type": "select"}]}
+                    "proxy-groups": [{"name": "CroLAX", "type": "select"}],
+                    "proxy-providers": {"airport": {"type": "http"}}}
         with patch("proxy.load_clash_config", return_value=fake_cfg), \
              patch("proxy.ClashAPI") as mock_api, \
              patch("proxy._service_active", return_value=True), \
              patch("os.environ", {}, create=True):
+            inst = mock_api.return_value
+            inst.get_config.return_value = {"mode": "Rule"}
+            inst.get_proxies.return_value = {"CroLAX": {"now": "V2-JP01"}}
+            inst.provider_status.return_value = {"updatedAt": "2026-08-02T18:00:00+08:00"}
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = proxy.cmd_status(None)  # type: ignore[arg-type]
+        out = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("CroLAX", out)
+        self.assertIn("V2-JP01", out)
+        self.assertIn("订阅刷新", out)
+        self.assertIn("未开启", out)
+
+    def test_status_output_without_provider(self) -> None:
+        """未配置 proxy-providers 时订阅刷新显示 -。"""
+        fake_cfg = {"external-controller": "127.0.0.1:9090",
+                    "proxy-groups": [{"name": "CroLAX", "type": "select"}]}
+        with patch("proxy.load_clash_config", return_value=fake_cfg), \
+             patch("proxy.ClashAPI") as mock_api, \
+             patch("proxy._service_active", return_value=True):
             inst = mock_api.return_value
             inst.get_config.return_value = {"mode": "Rule"}
             inst.get_proxies.return_value = {"CroLAX": {"now": "V2-JP01"}}
@@ -23,9 +70,7 @@ class TestStatus(unittest.TestCase):
                 rc = proxy.cmd_status(None)  # type: ignore[arg-type]
         out = buf.getvalue()
         self.assertEqual(rc, 0)
-        self.assertIn("CroLAX", out)
-        self.assertIn("V2-JP01", out)
-        self.assertIn("未开启", out)
+        self.assertIn("订阅刷新: -", out)
 
 
 class TestSelect(unittest.TestCase):

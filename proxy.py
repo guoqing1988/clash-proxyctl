@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Sequence
+from datetime import datetime
 
 from clash_api import (ClashAPI, ClashAPIError, api_base, find_provider,
                        find_select_group, load_clash_config)
@@ -19,6 +20,30 @@ TEST_URL = os.environ.get("PROXYCTL_TEST_URL",
                           "https://www.gstatic.com/generate_204")
 TEST_TIMEOUT_MS = 3000
 DELAY_WORKERS = 10
+
+
+def _relative_time(iso_str: str | None) -> str:
+    """ISO 8601 时间 → 相对时间（刚刚 / N 分钟前 / N 小时前 / N 天前）。"""
+    if not iso_str:
+        return "-"
+    try:
+        dt = datetime.fromisoformat(iso_str)
+    except ValueError:
+        return "-"
+    now = datetime.now(tz=dt.tzinfo) if dt.tzinfo else datetime.now()
+    seconds = int((now - dt).total_seconds())
+    if seconds < 60:
+        return "刚刚"
+    minutes = seconds // 60
+    if minutes < 60:
+        return f"{minutes} 分钟前"
+    hours = minutes // 60
+    if hours < 24:
+        return f"{hours} 小时前"
+    days = hours // 24
+    if days < 30:
+        return f"{days} 天前"
+    return dt.strftime("%Y-%m-%d")
 
 
 def _service_active() -> bool:
@@ -44,10 +69,18 @@ def cmd_status(_args: argparse.Namespace) -> int:
         now = str(group_info.get("now", "-")) if group_info else "-"
     except ClashAPIError as e:
         print(f"（API 不可用：{e}）")
+    refresh_s = "-"
+    try:
+        provider = find_provider(config)
+        pstatus = api.provider_status(provider)
+        refresh_s = _relative_time(str(pstatus.get("updatedAt", "")))
+    except ClashAPIError:
+        pass
     env_state = "已开启" if os.environ.get("http_proxy") else "未开启"
     print(f"clash 服务: {service}")
     print(f"模式: {mode}")
     print(f"当前节点（{group}）: {now}")
+    print(f"订阅刷新: {refresh_s}")
     print(f"环境变量代理: {env_state}")
     return 0
 
