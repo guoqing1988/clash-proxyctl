@@ -49,6 +49,7 @@ $ proxy status
 clash 服务: 运行中
 模式: Rule
 当前节点（CroLAX）: V2-US01
+订阅刷新: 3 分钟前
 环境变量代理: 已开启
 $ proxy select        # 并发测速 → 按延时排序 → 上下键选择 → 回车
 已切换到 V2-SG03（立即生效）
